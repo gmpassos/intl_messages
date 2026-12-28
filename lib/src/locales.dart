@@ -522,6 +522,11 @@ List<String> allLocalesCodes() {
 }
 
 /// Returns the name of a locale code.
+///
+/// - If the locale is unknown returns [defaultName], or [locale] if it's `null`.
+/// - If [nativeName] is `true` returns the name in the language of the locale,
+///   when known, if it's the language of [nativeLocale] (by default the current
+///   locale; `*` for any language).
 String getLocaleName(
   String locale, {
   String? defaultName,
@@ -550,7 +555,8 @@ String getLocaleName(
       var nativeLocaleShort = Intl.shortLocale(nativeLocale);
 
       if (nativeLocale == locale || localeShort == nativeLocaleShort) {
-        name = _nativeLocalesNames[locale];
+        // Many of the locales don't have a native name defined:
+        name = _nativeLocalesNames[locale] ?? nameGlobal;
       }
     }
 
@@ -561,7 +567,7 @@ String getLocaleName(
     }
   }
 
-  return name ?? defaultName!;
+  return name ?? defaultName ?? locale;
 }
 
 /// Returns a similar locale, usually for fallback discover.
@@ -1126,7 +1132,7 @@ List<String>? getLoadedLocales() {
   var lookup = messageLookup;
 
   if (lookup is CompositeMessageLookup) {
-    return lookup.availableMessages.keys as List<String>?;
+    return lookup.availableMessages.keys.toList();
   }
 
   return null;

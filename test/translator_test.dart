@@ -200,6 +200,33 @@ void main() {
         ]),
       );
     });
+
+    test('parallel, without a limit', () async {
+      var t = _MyTranslator(
+        maxBlockLength: 18,
+        translateBlocksInParallel: true,
+        maxParallelTranslations: 0,
+      );
+
+      var entries = {for (var k in 'abcdefg'.split('')) k: k * 3};
+
+      expect(
+        await t.translate(entries, IntlLocale('en'), IntlLocale('de')),
+        equals(entries.map((k, m) => MapEntry(k, m.toUpperCase()))),
+      );
+      expect(t.blocksKeys, hasLength(3));
+    });
+
+    test('same language: nothing to translate', () async {
+      var t = _MyTranslator();
+      var entries = {'a': 'aaa'};
+      var en = IntlLocale('en');
+
+      expect(await t.translate(entries, en, en), equals(entries));
+      // Unknown region, with the name of the language:
+      expect(await t.translate(entries, en, IntlLocale('en_XX')), entries);
+      expect(t.blocksKeys, isEmpty);
+    });
   });
 }
 

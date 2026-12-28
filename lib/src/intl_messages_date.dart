@@ -118,7 +118,7 @@ String formatDateRangeText(
 ]) {
   locale ??= IntlLocale.getDefaultIntlLocale();
 
-  var startFormat = getDateFormat_yMMMd();
+  var startFormat = getDateFormat_yMMMd(locale);
   var endFormat = startFormat;
 
   var sameDay = false;

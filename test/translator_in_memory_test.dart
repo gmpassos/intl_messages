@@ -46,5 +46,23 @@ void main() {
         equals({'hello': 'Hello!', 'howAreYou': 'How are you?'}),
       );
     });
+
+    test('TranslatorInMemory: keyNormalizer and clearTranslations', () {
+      final en = IntlLocale('en');
+      final pt = IntlLocale('pt');
+
+      var translator = TranslatorInMemory(
+        keyNormalizer: (key) => key.toLowerCase(),
+      )..addTranslation(en, pt, 'HELLO', 'Hello!', 'Oi!');
+
+      expect(translator.translateEntry(en, pt, 'hello', 'Hello!'), 'Oi!');
+      expect(translator.translateEntry(en, pt, 'Hello', 'Hello!'), 'Oi!');
+
+      translator.clearTranslations();
+      expect(
+        translator.translateEntry(en, pt, 'hello', 'Hello!'),
+        isNot(equals('Oi!')),
+      );
+    });
   });
 }

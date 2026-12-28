@@ -1,0 +1,4 @@
+# Messages in English.
+hello=Hello $name! ## Greeting
+bye=Bye!
+onlyEn=Only in English

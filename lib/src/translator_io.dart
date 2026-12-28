@@ -67,7 +67,8 @@ class TranslatorCacheDirectory extends TranslatorCache {
     }
 
     var k = o['key'] as String?;
-    if (k != _normalizeKey(key)) {
+    // The original key is stored: only the file name uses the normalized one.
+    if (k != key) {
       log('[ERROR] Invalid `key` (`$k` != `$key`) at file: ${file.path}');
       return null;
     }
