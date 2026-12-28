@@ -8,6 +8,7 @@ import 'package:swiss_knife/swiss_knife.dart';
 import 'package:yaml/yaml.dart' as yaml;
 
 import 'compressed_text.dart';
+import 'intl_compressor.dart';
 import 'locales.dart';
 
 void _log(String message, [bool warning = false]) {
@@ -268,6 +269,17 @@ class IntlResourceDiscover {
 class IntlMessages {
   // ignore: constant_identifier_names
   static const String VERSION = '3.1.0';
+
+  /// The algorithm that compresses the documents kept in memory, of all the
+  /// instances. If `null` (default) uses an internal one, fast but with a lower
+  /// compression ratio than `gzip`.
+  ///
+  /// Used for the documents registered after it's defined: define it before
+  /// registering messages and resources.
+  static IntlCompressor? get compressor => CompressedText.compressor;
+
+  static set compressor(IntlCompressor? value) =>
+      CompressedText.compressor = value;
 
   static String normalizePackageName(String packageName) =>
       packageName.toLowerCase().trim();

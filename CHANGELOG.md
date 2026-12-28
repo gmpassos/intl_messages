@@ -9,6 +9,9 @@
   - `IntlResourceContent`: a content passed to the constructor is kept compressed.
   - `IntlResourceDiscover`: no longer keeps a 2nd copy of the content of each resource found.
 
+- New `IntlMessages.compressor` and `IntlCompressor`: to compress the documents in memory with another algorithm, as
+  `gzip` (smaller, but slower to compress). By default uses an internal one, without new dependencies.
+
 - `IntlMessages.fallbackLanguages`: if a fallback language is explicitly defined (`IntlFallbackLanguage('en')`, or `set`
   for a specific language), a key missing in the current language is only searched in the fallback one. It only defined
   the languages to load.

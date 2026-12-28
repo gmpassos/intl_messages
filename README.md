@@ -70,6 +70,21 @@ messages.fallbackLanguages = IntlFallbackLanguage('en')
   ..set('pt', 'es'); // The fallback of a specific language.
 ```
 
+## Memory
+
+The messages of a language are only built when needed. Until then its document is kept compressed in memory, by a fast
+internal algorithm. To use another one, define it before registering messages. For example, `gzip` with
+[package:archive][archive] (in the browser too):
+
+```dart
+IntlMessages.compressor = IntlCompressor(
+  compress: (bytes) => const GZipEncoder().encodeBytes(bytes, level: 4),
+  decompress: (bytes) => const GZipDecoder().decodeBytes(bytes),
+);
+```
+
+[archive]: https://pub.dev/packages/archive
+
 ## Plurals:
 
 Yes we have plurals ;-)

@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:intl_messages/intl_messages.dart';
 import 'package:intl_messages/src/compressed_text.dart';
@@ -211,6 +212,54 @@ void main() {
       localizedMessages.clearMessages();
       expect(localizedMessages.msg('foo'), isNull);
     });
+  });
+
+  test('IntlMessages.compressor', () {
+    // Keeps the bytes here, and "compresses" them to their index.
+    var stored = <Uint8List>[];
+    var decompressCount = 0;
+    var compressor = IntlCompressor(
+      compress: (bytes) {
+        stored.add(bytes);
+        return [stored.length - 1];
+      },
+      decompress: (bytes) {
+        ++decompressCount;
+        return stored[bytes.single];
+      },
+    );
+
+    var text = 'foo=não\n' * 1000;
+    var byDefault = CompressedText(text);
+
+    expect(IntlMessages.compressor, isNull);
+    IntlMessages.compressor = compressor;
+    addTearDown(() => IntlMessages.compressor = null);
+
+    var custom = CompressedText(text);
+    expect(custom.compressedLength, equals(1));
+
+    var messages = IntlMessages.package('test-compressor')
+      ..registerMessages('en', text);
+    expect(stored.length, equals(2));
+    expect(decompressCount, equals(0), reason: 'Only when needed');
+    expect(messages.buildMsg('foo'), equals('não'));
+    expect(decompressCount, equals(1));
+
+    // Too short, or not reduced: kept as they are.
+    expect(CompressedText('foo=x').text, equals('foo=x'));
+    expect(stored.length, equals(2));
+    IntlMessages.compressor = IntlCompressor(
+      compress: (bytes) => bytes,
+      decompress: (_) => throw StateError('Not compressed'),
+    );
+    expect(CompressedText(text).isCompressed, isFalse);
+
+    // Each text is restored by the algorithm that compressed it:
+    expect(custom.text, equals(text));
+    IntlMessages.compressor = null;
+    expect(custom.text, equals(text));
+    expect(byDefault.text, equals(text));
   });
 
   test('IntlResourceContent keeps its content', () async {

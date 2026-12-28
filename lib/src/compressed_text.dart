@@ -1,16 +1,28 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-/// A text kept compressed in memory: its UTF-8 bytes in the `LZ4` block format
-/// (without the end of block restrictions, as only [text] reads it).
+import 'intl_compressor.dart';
+
+/// A text kept compressed in memory: its UTF-8 bytes compressed by the
+/// [compressor] or, by default, in the `LZ4` block format (without the end of
+/// block restrictions, as only [text] reads it).
 ///
-/// Used for the source of the messages of the locales that aren't in use. An
-/// algorithm in Dart, as it needs to be synchronous (a message is built
-/// synchronously) and to run in all the platforms: `dart:io` isn't available
-/// in the browser, and the browser's `CompressionStream` is asynchronous.
+/// Used for the source of the messages of the locales that aren't in use. The
+/// default is an algorithm in Dart, as it needs to be synchronous (a message
+/// is built synchronously) and to run in all the platforms: `dart:io` isn't
+/// available in the browser, and the browser's `CompressionStream` is
+/// asynchronous.
 class CompressedText {
   /// Texts shorter than this are kept as they are.
   static const int minimumLength = 1024;
+
+  /// The algorithm for the next texts, or `null` for the default one. See
+  /// `IntlMessages.compressor`.
+  static IntlCompressor? compressor;
+
+  /// The algorithm that compressed this text (`null`: the default one). Not
+  /// [compressor], that can change later.
+  final IntlCompressor? _compressor;
 
   /// The text, if not compressed.
   final String? _plain;
@@ -22,10 +34,14 @@ class CompressedText {
 
   CompressedText._plainText(String this._plain)
     : _compressed = null,
-      _bytesLength = 0;
+      _bytesLength = 0,
+      _compressor = null;
 
-  CompressedText._(Uint8List this._compressed, this._bytesLength)
-    : _plain = null;
+  CompressedText._(
+    Uint8List this._compressed,
+    this._bytesLength,
+    this._compressor,
+  ) : _plain = null;
 
   factory CompressedText(String text) {
     // The UTF-8 decoder removes an initial BOM: it wouldn't be the same text.
@@ -34,10 +50,15 @@ class CompressedText {
     }
 
     var bytes = utf8.encode(text);
-    var compressed = _compress(bytes);
+    var compressor = CompressedText.compressor;
+
+    var compressed = compressor == null
+        ? _compress(bytes)
+        // A copy: it can be a view of a larger buffer, that would be kept.
+        : Uint8List.fromList(compressor.compress(bytes));
 
     return compressed.length < bytes.length
-        ? CompressedText._(compressed, bytes.length)
+        ? CompressedText._(compressed, bytes.length, compressor)
         : CompressedText._plainText(text);
   }
 
@@ -47,8 +68,16 @@ class CompressedText {
   int? get compressedLength => _compressed?.length;
 
   /// The original text, decompressed at each call.
-  String get text =>
-      _plain ?? utf8.decode(_decompress(_compressed!, _bytesLength));
+  String get text {
+    var plain = _plain;
+    if (plain != null) return plain;
+
+    var compressed = _compressed!;
+    return utf8.decode(
+      _compressor?.decompress(compressed) ??
+          _decompress(compressed, _bytesLength),
+    );
+  }
 
   static const int _minimumMatch = 4;
   static const int _maximumOffset = 0xFFFF;
