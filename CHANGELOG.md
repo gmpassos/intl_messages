@@ -20,6 +20,23 @@
 
 - New `IntlMessages.getBuiltLocales()` and `LocalizedMessages.isBuilt`: the locales with the messages already built.
 
+- Fixes:
+  - A message with a `{` never closed took an exponential time to parse, freezing the application if followed by more
+    than about 30 characters.
+  - `IntlMessages.autoDiscover`: if called before registering an `IntlResourceDiscover` (also by `registerMessages` or
+    a change of locale), it never discovered any resource after that.
+  - `Message`, `MessageBlock` and `MessageValue`: two instances with the same content were never equal.
+  - `formatDateRangeText`: ignored the `locale` in part of the text, mixing it with the default one.
+  - `getLocaleName`: with `nativeName`, returned names like `null -- Arabic`, or threw, for a locale without a native
+    name defined. For an unknown locale without `defaultName` now returns the locale code, instead of throwing.
+  - `getLoadedLocales`: always threw a `TypeError` with a `CompositeMessageLookup`.
+  - `TranslatorCacheDirectory`: never found the entries with keys with characters like `-` or `.`, translating them
+    again each time.
+  - `readIntlEntries` and `checkIntlFile`: in files with Windows line breaks, removed a `:` at the end of a message.
+  - `IntlBasicDictionary`: November in French.
+
+- Tests: coverage from 67% to 98% of the lines, including the code of `dart:io` and of the browser, not tested before.
+
 ## 3.0.4
 
 - `TranslatorOpenAI`:

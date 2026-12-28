@@ -3,6 +3,20 @@ import 'package:test/test.dart';
 
 void main() {
   group('Countries', () {
+    test('CountryInfo: == and toString', () {
+      var br = allCountriesByCode['BR']!;
+      var same = CountryInfo(br.code, br.name, br.dialCode);
+
+      expect(same.languages, isEmpty);
+      expect(br, equals(same));
+      expect(br.hashCode, equals(same.hashCode));
+      expect(br, isNot(equals(CountryInfo(br.code, br.name, 1))));
+      expect(
+        br.toString(),
+        equals('CountryInfo{code: BR, name: Brazil, dialCode: 55}'),
+      );
+    });
+
     test('allCountries', () {
       var set1 = allCountries.toSet();
 

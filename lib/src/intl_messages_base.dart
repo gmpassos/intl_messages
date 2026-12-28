@@ -838,11 +838,18 @@ class IntlMessages {
   Future<bool>? _autoDiscover;
 
   /// Starts auto discover process of resources and available locales.
-  Future<bool> autoDiscover() =>
-      _autoDiscover ??= _autoDiscoverImpl().resolveMapped((ok) {
-        _autoDiscover = null;
-        return ok;
-      }).asFuture;
+  Future<bool> autoDiscover() {
+    var running = _autoDiscover;
+    if (running != null) return running;
+
+    var ret = _autoDiscoverImpl();
+
+    // Already resolved, as when there are no resources registered yet. Not kept
+    // in `_autoDiscover`: it would be the result of all the next calls.
+    if (ret is! Future<bool>) return Future.value(ret);
+
+    return _autoDiscover = ret.whenComplete(() => _autoDiscover = null);
+  }
 
   FutureOr<bool> _autoDiscoverImpl() {
     if (_resourceDiscovers.isEmpty) return false;
@@ -1866,10 +1873,13 @@ class MessageBlock {
       identical(this, other) ||
       other is MessageBlock &&
           runtimeType == other.runtimeType &&
-          _branches == other._branches;
+          _branchesEquality.equals(_branches, other._branches);
 
   @override
-  int get hashCode => _branches.hashCode;
+  int get hashCode => _branchesEquality.hash(_branches);
+
+  /// Compares the branches: a [List] is only equal to itself.
+  static const _branchesEquality = ListEquality<MessageBlockBranch>();
 }
 
 class MessageBlockBranch {
@@ -2077,15 +2087,17 @@ class MessageValue {
       identical(this, other) ||
       other is MessageValue &&
           runtimeType == other.runtimeType &&
-          _values == other._values;
+          _valuesEquality.equals(_values, other._values);
 
   @override
-  int get hashCode => _values.hashCode;
+  int get hashCode => _valuesEquality.hash(_values);
 
-  static final RegExp _regexpBlock = RegExp(
-    r'\{((?:[^}]+|\\})+?)\}',
-    multiLine: true,
-  );
+  /// Compares the values: a [List] is only equal to itself.
+  static const _valuesEquality = ListEquality<dynamic>();
+
+  /// A block: `{...}`. Without nested repetitions, like `([^}]+)+`: for a `{`
+  /// that is never closed the time to match them is exponential.
+  static final RegExp _regexpBlock = RegExp(r'\{([^}]+)\}');
 
   factory MessageValue(dynamic value) {
     var built = <dynamic>[];

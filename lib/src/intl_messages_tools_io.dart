@@ -40,7 +40,7 @@ List<IntlRawEntry?>? readIntlEntries(
 List<String>? _readLines(File file) {
   if (!file.existsSync()) return null;
   var content = file.readAsStringSync();
-  var lines = content.split(RegExp(r'(:?\r\n|\n)'));
+  var lines = content.split(RegExp(r'\r\n|\n'));
   return lines;
 }
 

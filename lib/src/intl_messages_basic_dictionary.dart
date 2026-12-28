@@ -209,7 +209,7 @@ class IntlBasicDictionary {
       'august': 'août',
       'september': 'septembre',
       'october': 'octobre',
-      'november': 'november',
+      'november': 'novembre',
       'december': 'décembre',
       'month1': 'janvier',
       'month2': 'février',
@@ -221,7 +221,7 @@ class IntlBasicDictionary {
       'month8': 'août',
       'month9': 'septembre',
       'month10': 'octobre',
-      'month11': 'november',
+      'month11': 'novembre',
       'month12': 'décembre',
     },
   };
