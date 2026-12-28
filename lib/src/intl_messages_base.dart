@@ -7,6 +7,7 @@ import 'package:resource_portable/resource.dart' show Resource;
 import 'package:swiss_knife/swiss_knife.dart';
 import 'package:yaml/yaml.dart' as yaml;
 
+import 'compressed_text.dart';
 import 'locales.dart';
 
 void _log(String message, [bool warning = false]) {
@@ -18,11 +19,33 @@ void _log(String message, [bool warning = false]) {
 }
 
 /// A internationalized [ResourceContent]
+///
+/// A content passed to the constructor is kept compressed in memory.
 class IntlResourceContent extends ResourceContent {
   final String locale;
 
+  CompressedText? _compressedContent;
+
   IntlResourceContent(this.locale, Resource resource, [String? content])
-    : super(resource, content);
+    : _compressedContent = content != null ? CompressedText(content) : null,
+      super(resource);
+
+  @override
+  bool get hasContent => _compressedContent != null || super.hasContent;
+
+  @override
+  Future<String?> getContent() async {
+    var compressedContent = _compressedContent;
+    return compressedContent != null
+        ? compressedContent.text
+        : super.getContent();
+  }
+
+  @override
+  void reset() {
+    _compressedContent = null;
+    super.reset();
+  }
 }
 
 /// Internationalized resource discover. Identifies and loads available
@@ -186,9 +209,17 @@ class IntlResourceDiscover {
       }
 
       if (content != null) {
-        var resourceContent = IntlResourceContent(locale, resource, content);
-        _findCache[locale] = resourceContent;
-        return resourceContent;
+        var intlResourceContent = IntlResourceContent(
+          locale,
+          resource,
+          content,
+        );
+        _findCache[locale] = intlResourceContent;
+
+        // Now in `_findCache`, compressed. Don't keep the text here too:
+        resourceContent.reset();
+
+        return intlResourceContent;
       }
       // ignore: empty_catches
     } catch (ignore) {}
@@ -236,7 +267,7 @@ class IntlResourceDiscover {
 /// Represents a message table with keys and values.
 class IntlMessages {
   // ignore: constant_identifier_names
-  static const String VERSION = '3.0.4';
+  static const String VERSION = '3.1.0';
 
   static String normalizePackageName(String packageName) =>
       packageName.toLowerCase().trim();
@@ -307,8 +338,14 @@ class IntlMessages {
   Future<bool> registerMessagesResourceContent(
     IntlResourceContent resource,
   ) async {
-    var content = await resource.getContent();
     var locale = IntlLocale.code(resource.locale);
+
+    var compressedContent = resource._compressedContent;
+    if (compressedContent != null) {
+      return _registerMessagesSource(locale, compressedContent);
+    }
+
+    var content = await resource.getContent();
     return registerMessages(locale, content ?? '');
   }
 
@@ -342,22 +379,28 @@ class IntlMessages {
   }
 
   /// Register messages present in [content] document.
-  bool registerMessages(dynamic locale, String content) {
-    var intlLocale = IntlLocale(locale);
+  ///
+  /// The [content] is only parsed when a message of [locale] is needed. Until
+  /// then it's kept compressed in memory. See [getBuiltLocales].
+  bool registerMessages(dynamic locale, String content) =>
+      _registerMessagesSource(IntlLocale(locale), CompressedText(content));
 
-    List<Message>? messages;
-
-    if (isContentJSON(content)) {
-      messages = _parseContentJSON(content);
-    } else if (isContentYAML(content)) {
-      messages = _parseContentYAML(content);
-    } else if (isContentProperties(content)) {
-      messages = _parseContentProperties(content);
-    }
-
-    registerLocalizedMessages(LocalizedMessages(intlLocale, messages));
-
+  bool _registerMessagesSource(IntlLocale locale, CompressedText source) {
+    registerLocalizedMessages(
+      LocalizedMessages._fromSource(locale, source, _parseContent),
+    );
     return true;
+  }
+
+  List<Message>? _parseContent(String content) {
+    if (isContentJSON(content)) {
+      return _parseContentJSON(content);
+    } else if (isContentYAML(content)) {
+      return _parseContentYAML(content);
+    } else if (isContentProperties(content)) {
+      return _parseContentProperties(content);
+    }
+    return null;
   }
 
   /// Identifies [content] with JSON format.
@@ -703,6 +746,13 @@ class IntlMessages {
   List<String> getRegisteredLocales() {
     return getRegisteredIntLocales().map((l) => l.code).toList();
   }
+
+  /// Returns the registered locales with the messages already built
+  /// (see [LocalizedMessages.isBuilt]). To inspect the use of memory.
+  List<String> getBuiltLocales() => _localizedMessages.entries
+      .where((e) => e.value.isBuilt)
+      .map((e) => e.key.code)
+      .toList();
 
   final Set<IntlResourceDiscover> _resourceDiscovers = {};
 
@@ -1089,6 +1139,10 @@ class LocalizedMessage {
 }
 
 /// A table of keys and messages.
+///
+/// A table registered from a source document ([IntlMessages.registerMessages])
+/// is only built when one of its messages is needed: an application can
+/// register many locales, but usually uses only one or two of them.
 class LocalizedMessages {
   /// Locale for this table.
   final IntlLocale locale;
@@ -1096,17 +1150,60 @@ class LocalizedMessages {
   /// Table of messages by key.
   final Map<String, Message> _messages = {};
 
-  LocalizedMessages(this.locale, List<Message>? messages) {
+  /// The document with the messages, until they are built.
+  CompressedText? _source;
+
+  /// Parses the text of [_source].
+  final List<Message>? Function(String content)? _sourceParser;
+
+  /// The keys already searched in [_source] and not found, to not decompress
+  /// it again for them: a key missing in the current locale is searched in all
+  /// the others, each time that it's needed.
+  Set<String>? _sourceMissingKeysCache;
+
+  /// An escape of a JSON or YAML document that can be part of a key, like
+  /// `\u00e9` or `\/`. Not the ones of line breaks and tabs, common in the
+  /// texts of the messages. Used by [msg].
+  static final RegExp _characterEscape = RegExp(r'\\[^nrt]');
+
+  LocalizedMessages(this.locale, List<Message>? messages)
+    : _sourceParser = null {
     loadMessages(messages);
   }
 
+  LocalizedMessages._fromSource(
+    this.locale,
+    CompressedText this._source,
+    this._sourceParser,
+  );
+
+  /// If the messages are already built from their source document.
+  bool get isBuilt => _source == null;
+
+  /// Builds the messages, if not built yet. The [sourceText] is the text of
+  /// [_source], if already decompressed by the caller.
+  void _build([String? sourceText]) {
+    var source = _source;
+    if (source == null) return;
+
+    _source = null;
+    _sourceMissingKeysCache = null;
+
+    loadMessages(_sourceParser!(sourceText ?? source.text));
+  }
+
   void clearMessages() {
+    _source = null;
+    _sourceMissingKeysCache = null;
     _messages.clear();
   }
 
   /// Loads [messages] to this table.
   void loadMessages(List<Message>? messages) {
     if (messages == null || messages.isEmpty) return;
+
+    // The new messages overwrite the ones of the source:
+    _build();
 
     for (var msg in messages) {
       _messages[msg.key] = msg;
@@ -1115,6 +1212,24 @@ class LocalizedMessages {
 
   /// Gets a message with [key].
   Message? msg(String key) {
+    var source = _source;
+
+    if (source != null) {
+      var missingKeys = _sourceMissingKeysCache;
+      if (missingKeys != null && missingKeys.contains(key)) return null;
+
+      var text = source.text;
+
+      // Without the text of the key there's no message with it, and no need
+      // to build all the others (unless the key can be written with escapes):
+      if (!text.contains(key) && !text.contains(_characterEscape)) {
+        (_sourceMissingKeysCache ??= {}).add(key);
+        return null;
+      }
+
+      _build(text);
+    }
+
     return _messages[key];
   }
 }
@@ -1483,8 +1598,12 @@ class Message {
   /// External message key.
   late final String _key;
 
-  /// The content of the message.
-  late final MessageValue _value;
+  /// The source of [_value].
+  late final Object? _valueSource;
+
+  /// The content of the message. Parsed when first used: a screen only uses a
+  /// small part of the messages of an application.
+  late final MessageValue _value = MessageValue(_valueSource);
 
   /// Description to help translators to undertant message context and usage.
   late final String? _description;
@@ -1494,7 +1613,7 @@ class Message {
 
     if (value is String) value = value.toString().trim();
 
-    _value = MessageValue(value);
+    _valueSource = value;
     _description = description?.trim();
   }
 
@@ -1517,7 +1636,7 @@ class Message {
       }
     }
 
-    _value = MessageValue(valStr.trim());
+    _valueSource = valStr.trim();
     _description = description;
   }
 
@@ -1542,7 +1661,7 @@ class Message {
       _key = key.toString().trim();
 
       if (val is String) val = val.toString().trim();
-      _value = MessageValue(val);
+      _valueSource = val;
 
       String? description;
       if (desc != null) {

@@ -1,3 +1,16 @@
+## 3.1.0
+
+- Less memory for applications with many locales. All the locales are still loaded and registered, but:
+  - `IntlMessages.registerMessages` and `registerMessagesResourceContent`: the document of a locale is only parsed
+    when one of its messages is needed. Until then it's kept compressed in memory. A key that a locale doesn't have
+    doesn't build its messages.
+    - A locale with an invalid document is now only noticed (without messages) when it's used.
+  - `Message`: its value is only parsed when first used.
+  - `IntlResourceContent`: a content passed to the constructor is kept compressed.
+  - `IntlResourceDiscover`: no longer keeps a 2nd copy of the content of each resource found.
+
+- New `IntlMessages.getBuiltLocales()` and `LocalizedMessages.isBuilt`: the locales with the messages already built.
+
 ## 3.0.4
 
 - `TranslatorOpenAI`:
