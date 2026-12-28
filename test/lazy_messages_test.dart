@@ -121,6 +121,53 @@ void main() {
       expect(messages.getBuiltLocales(), equals(['pt']));
     });
 
+    test('resolveMissingKeysFromFallbackLanguage', () async {
+      var messages = createMessages({
+        'ar': 'k1=ar1\nk2=ar2 ## ar desc\n$filler',
+        'en': 'k1=en1\nk2=en2 ## en desc\nonlyEn=en3\n$filler',
+        'es': 'k1=es1\nk2=es2 ## es desc\n$filler',
+        'fr': 'k1=fr1\n$filler',
+        'pt_BR': 'k3=br3\n$filler',
+        'pt_PT': 'k1=pt1\n$filler',
+      });
+      await messages.setLocale('pt_BR');
+      messages.fallbackLanguages = IntlFallbackLanguage('es')..set('fr', 'ar');
+
+      // Disabled: the first one, in the order of `IntlLocale`.
+      expect(messages.resolveMissingKeysFromFallbackLanguage, isFalse);
+      expect(messages.buildMsg('k2'), equals('en2'));
+      expect(messages.msg('k2').description, equals('en desc'));
+
+      messages.resolveMissingKeysFromFallbackLanguage = true;
+      expect(messages.buildMsg('k3'), equals('br3'));
+      expect(messages.buildMsg('k1'), equals('pt1'), reason: 'Same language');
+      expect(messages.buildMsg('k2'), equals('es2'));
+      expect(messages.msg('k2').description, equals('es desc'));
+      expect(messages.buildMsg('onlyEn'), equals('en3'), reason: 'Others');
+      expect(messages.msg('missing').exists, isFalse);
+
+      // The fallback of the preferred language, not of the current one:
+      String french(String key) =>
+          messages.msg(key, preferredLocale: 'fr').build();
+      expect(french('k1'), equals('fr1'));
+      expect(french('k2'), equals('ar2'));
+      expect(french('k3'), equals('br3'), reason: 'Current before fallback');
+    });
+
+    test('the fallback language avoids building the others', () async {
+      var messages = createMessages({
+        'ar': 'foo=a\nbar=b\n$filler',
+        'en': 'foo=x\nbar=y\n$filler',
+        'pt': 'foo=c\n$filler',
+      });
+      messages.fallbackLanguages = IntlFallbackLanguage('ar');
+      messages.resolveMissingKeysFromFallbackLanguage = true;
+      await messages.setLocale('pt');
+
+      expect(messages.buildMsg('bar'), equals('b'));
+      expect(messages.getBuiltLocales(), equals(['ar']));
+    });
+
     test('a key written with escapes', () {
       for (var content in [
         r'{"caf\u00e9": "x", "a\/b": "y", "other": "z"}',

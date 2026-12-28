@@ -9,6 +9,11 @@
   - `IntlResourceContent`: a content passed to the constructor is kept compressed.
   - `IntlResourceDiscover`: no longer keeps a 2nd copy of the content of each resource found.
 
+- New `IntlMessages.resolveMissingKeysFromFallbackLanguage` (default `false`): a key missing in the current language is
+  resolved from its fallback language (`fallbackLanguages`: `en`, if not defined), before trying the other ones. If
+  not enabled it's resolved, as before, from the first registered language that has it, in the order of `IntlLocale`
+  (`en`, `zh`, `es`, `fr`...).
+
 - New `IntlMessages.getBuiltLocales()` and `LocalizedMessages.isBuilt`: the locales with the messages already built.
 
 ## 3.0.4

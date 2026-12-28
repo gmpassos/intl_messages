@@ -702,10 +702,49 @@ class IntlMessages {
     }
   }
 
+  /// The fallback language of each language: also loaded with it and, with
+  /// [resolveMissingKeysFromFallbackLanguage], used for its missing keys.
   IntlFallbackLanguage fallbackLanguages = IntlFallbackLanguage();
 
   String getFallbackLanguage(String language) =>
       fallbackLanguages.get(language);
+
+  /// If `true`, a key missing in the current language (and in the preferred
+  /// one of [msg]) is resolved from its fallback language
+  /// ([fallbackLanguages]), before trying the other registered ones.
+  ///
+  /// If `false` (default), it's resolved from the first registered language
+  /// that has it, in the order of [IntlLocale] (`en`, `zh`, `es`, `fr`...).
+  bool resolveMissingKeysFromFallbackLanguage = false;
+
+  /// Returns [localesOrder] with the locales of the fallback language right
+  /// after the ones of the languages in use, if enabled by
+  /// [resolveMissingKeysFromFallbackLanguage]. Used to search a key, by [_msg]
+  /// and [_description].
+  ///
+  /// Lazy, as it's called for each message, and most of them are found in the
+  /// first locale.
+  Iterable<IntlLocale> _withFallbackLanguage(
+    List<IntlLocale> localesOrder, [
+    IntlLocale? preferredLocale,
+  ]) {
+    if (!resolveMissingKeysFromFallbackLanguage) return localesOrder;
+
+    var currentLanguage = currentLocale?.language;
+    var preferredLanguage = preferredLocale?.language ?? currentLanguage;
+    if (preferredLanguage == null) return localesOrder;
+
+    var fallbackLanguage = getFallbackLanguage(preferredLanguage);
+
+    bool inUse(IntlLocale l) =>
+        l.language == preferredLanguage || l.language == currentLanguage;
+    bool isFallback(IntlLocale l) => l.language == fallbackLanguage;
+
+    return localesOrder
+        .where(inUse)
+        .followedBy(localesOrder.where((l) => !inUse(l) && isFallback(l)))
+        .followedBy(localesOrder.where((l) => !inUse(l) && !isFallback(l)));
+  }
 
   void clearMessages() {
     _localizedMessages.clear();
@@ -1005,7 +1044,7 @@ class IntlMessages {
       }
     }
 
-    for (var l in localesOrder) {
+    for (var l in _withFallbackLanguage(localesOrder, preferredLocale)) {
       var localizedMessage = _localizedMessages[l];
 
       if (localizedMessage != null) {
@@ -1029,7 +1068,7 @@ class IntlMessages {
   String? _description(String key) {
     var localesOrder = _getLocalesOrder(false)!;
 
-    for (var l in localesOrder) {
+    for (var l in _withFallbackLanguage(localesOrder)) {
       var localizedMessage = _localizedMessages[l];
 
       if (localizedMessage != null) {

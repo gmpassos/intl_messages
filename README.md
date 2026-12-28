@@ -60,6 +60,18 @@ A simple usage example:
     }
     ```
 
+## Missing keys
+
+A key missing in the current language is resolved from the first registered language that has it. To resolve it from
+a fallback language first:
+
+```dart
+messages.fallbackLanguages = IntlFallbackLanguage('es') // Default: 'en'
+  ..set('pt', 'fr'); // The fallback of a specific language.
+
+messages.resolveMissingKeysFromFallbackLanguage = true;
+```
+
 ## Plurals:
 
 Yes we have plurals ;-)
