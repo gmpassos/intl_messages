@@ -121,7 +121,7 @@ void main() {
       expect(messages.getBuiltLocales(), equals(['pt']));
     });
 
-    test('resolveMissingKeysFromFallbackLanguage', () async {
+    test('a missing key with a defined fallback language', () async {
       var messages = createMessages({
         'ar': 'k1=ar1\nk2=ar2 ## ar desc\n$filler',
         'en': 'k1=en1\nk2=en2 ## en desc\nonlyEn=en3\n$filler',
@@ -131,19 +131,25 @@ void main() {
         'pt_PT': 'k1=pt1\n$filler',
       });
       await messages.setLocale('pt_BR');
-      messages.fallbackLanguages = IntlFallbackLanguage('es')..set('fr', 'ar');
 
-      // Disabled: the first one, in the order of `IntlLocale`.
-      expect(messages.resolveMissingKeysFromFallbackLanguage, isFalse);
+      // Not defined: the first one, in the order of `IntlLocale`.
+      expect(messages.fallbackLanguages.get('pt'), equals('en'));
+      expect(messages.fallbackLanguages.getDefined('pt'), isNull);
       expect(messages.buildMsg('k2'), equals('en2'));
       expect(messages.msg('k2').description, equals('en desc'));
 
-      messages.resolveMissingKeysFromFallbackLanguage = true;
+      // Only of another language: the same.
+      messages.fallbackLanguages.set('fr', 'ar');
+      expect(messages.buildMsg('k2'), equals('en2'));
+
+      messages.fallbackLanguages = IntlFallbackLanguage('es')..set('fr', 'ar');
+      expect(messages.fallbackLanguages.getDefined('pt'), equals('es'));
+      expect(messages.fallbackLanguages.getDefined('fr'), equals('ar'));
       expect(messages.buildMsg('k3'), equals('br3'));
       expect(messages.buildMsg('k1'), equals('pt1'), reason: 'Same language');
       expect(messages.buildMsg('k2'), equals('es2'));
       expect(messages.msg('k2').description, equals('es desc'));
-      expect(messages.buildMsg('onlyEn'), equals('en3'), reason: 'Others');
+      expect(messages.msg('onlyEn').exists, isFalse, reason: 'Not searched');
       expect(messages.msg('missing').exists, isFalse);
 
       // The fallback of the preferred language, not of the current one:
@@ -161,7 +167,6 @@ void main() {
         'pt': 'foo=c\n$filler',
       });
       messages.fallbackLanguages = IntlFallbackLanguage('ar');
-      messages.resolveMissingKeysFromFallbackLanguage = true;
       await messages.setLocale('pt');
 
       expect(messages.buildMsg('bar'), equals('b'));

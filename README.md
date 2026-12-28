@@ -62,14 +62,12 @@ A simple usage example:
 
 ## Missing keys
 
-A key missing in the current language is resolved from the first registered language that has it. To resolve it from
-a fallback language first:
+A key missing in the current language is searched in all the other registered languages. To only search it in a
+fallback language, define it:
 
 ```dart
-messages.fallbackLanguages = IntlFallbackLanguage('es') // Default: 'en'
-  ..set('pt', 'fr'); // The fallback of a specific language.
-
-messages.resolveMissingKeysFromFallbackLanguage = true;
+messages.fallbackLanguages = IntlFallbackLanguage('en')
+  ..set('pt', 'es'); // The fallback of a specific language.
 ```
 
 ## Plurals:

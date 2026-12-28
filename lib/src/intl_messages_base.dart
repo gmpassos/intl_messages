@@ -702,48 +702,46 @@ class IntlMessages {
     }
   }
 
-  /// The fallback language of each language: also loaded with it and, with
-  /// [resolveMissingKeysFromFallbackLanguage], used for its missing keys.
+  /// The fallback language of each language, also loaded with it (`en`, if not
+  /// defined).
+  ///
+  /// If explicitly defined ([IntlFallbackLanguage.getDefined]), a key missing
+  /// in the current language (and in the preferred one of [msg]) is only
+  /// searched in its fallback language. If not, it's searched in all the
+  /// registered ones, in the order of [IntlLocale] (`en`, `zh`, `es`...).
   IntlFallbackLanguage fallbackLanguages = IntlFallbackLanguage();
 
   String getFallbackLanguage(String language) =>
       fallbackLanguages.get(language);
 
-  /// If `true`, a key missing in the current language (and in the preferred
-  /// one of [msg]) is resolved from its fallback language
-  /// ([fallbackLanguages]), before trying the other registered ones.
-  ///
-  /// If `false` (default), it's resolved from the first registered language
-  /// that has it, in the order of [IntlLocale] (`en`, `zh`, `es`, `fr`...).
-  bool resolveMissingKeysFromFallbackLanguage = false;
-
-  /// Returns [localesOrder] with the locales of the fallback language right
-  /// after the ones of the languages in use, if enabled by
-  /// [resolveMissingKeysFromFallbackLanguage]. Used to search a key, by [_msg]
-  /// and [_description].
+  /// Returns the locales of [localesOrder] where a key is searched, by [_msg]
+  /// and [_description]: all of them or, with a defined fallback language
+  /// ([fallbackLanguages]), the ones of the languages in use and then the ones
+  /// of the fallback.
   ///
   /// Lazy, as it's called for each message, and most of them are found in the
   /// first locale.
-  Iterable<IntlLocale> _withFallbackLanguage(
+  Iterable<IntlLocale> _searchLocales(
     List<IntlLocale> localesOrder, [
     IntlLocale? preferredLocale,
   ]) {
-    if (!resolveMissingKeysFromFallbackLanguage) return localesOrder;
-
     var currentLanguage = currentLocale?.language;
     var preferredLanguage = preferredLocale?.language ?? currentLanguage;
     if (preferredLanguage == null) return localesOrder;
 
-    var fallbackLanguage = getFallbackLanguage(preferredLanguage);
+    var fallbackLanguage = fallbackLanguages.getDefined(preferredLanguage);
+    if (fallbackLanguage == null) return localesOrder;
 
     bool inUse(IntlLocale l) =>
         l.language == preferredLanguage || l.language == currentLanguage;
-    bool isFallback(IntlLocale l) => l.language == fallbackLanguage;
 
     return localesOrder
         .where(inUse)
-        .followedBy(localesOrder.where((l) => !inUse(l) && isFallback(l)))
-        .followedBy(localesOrder.where((l) => !inUse(l) && !isFallback(l)));
+        .followedBy(
+          localesOrder.where(
+            (l) => l.language == fallbackLanguage && !inUse(l),
+          ),
+        );
   }
 
   void clearMessages() {
@@ -1044,7 +1042,7 @@ class IntlMessages {
       }
     }
 
-    for (var l in _withFallbackLanguage(localesOrder, preferredLocale)) {
+    for (var l in _searchLocales(localesOrder, preferredLocale)) {
       var localizedMessage = _localizedMessages[l];
 
       if (localizedMessage != null) {
@@ -1068,7 +1066,7 @@ class IntlMessages {
   String? _description(String key) {
     var localesOrder = _getLocalesOrder(false)!;
 
-    for (var l in _withFallbackLanguage(localesOrder)) {
+    for (var l in _searchLocales(localesOrder)) {
       var localizedMessage = _localizedMessages[l];
 
       if (localizedMessage != null) {
@@ -1594,7 +1592,14 @@ class IntlLocale implements Comparable<IntlLocale> {
 class IntlFallbackLanguage {
   late final String _defaultFallback;
 
+  /// If the [defaultFallback] was passed to the constructor: not the implicit
+  /// `en`. Used by [getDefined].
+  late final bool _definedDefaultFallback;
+
   IntlFallbackLanguage([String? defaultFallback]) {
+    _definedDefaultFallback =
+        defaultFallback != null && defaultFallback.trim() != '';
+
     if (defaultFallback == null || defaultFallback.trim() == '') {
       defaultFallback = 'en';
     }
@@ -1619,6 +1624,15 @@ class IntlFallbackLanguage {
     language = IntlLocale._normalizeLanguage(language);
     var fallback = _fallbacks[language];
     return fallback ?? _defaultFallback;
+  }
+
+  /// Returns the fallback of [language] if explicitly defined, by [set] or by
+  /// the default passed to the constructor. Otherwise returns `null` ([get]
+  /// returns `en`).
+  String? getDefined(String language) {
+    language = IntlLocale._normalizeLanguage(language);
+    return _fallbacks[language] ??
+        (_definedDefaultFallback ? _defaultFallback : null);
   }
 
   String? remove(String language) {
